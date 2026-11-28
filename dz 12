@@ -1,0 +1,497 @@
+
+import tkinter as tk
+from tkinter import ttk
+import urllib.request
+import json
+from datetime import datetime
+
+rates = {}
+history = []
+
+currencies = {
+    "UAH": "🇺🇦 Гривня",
+    "USD": "🇺🇸 Долар США",
+    "EUR": "🇪🇺 Євро",
+    "PLN": "🇵🇱 Польський злотий",
+    "GBP": "🇬🇧 Британський фунт",
+    "CZK": "🇨🇿 Чеська крона",
+    "CHF": "🇨🇭 Швейцарський франк",
+    "CAD": "🇨🇦 Канадський долар",
+    "AUD": "🇦🇺 Австралійський долар",
+    "JPY": "🇯🇵 Японська єна",
+    "CNY": "🇨🇳 Китайський юань",
+    "TRY": "🇹🇷 Турецька ліра",
+    "SEK": "🇸🇪 Шведська крона",
+    "NOK": "🇳🇴 Норвезька крона",
+    "DKK": "🇩🇰 Данська крона",
+    "INR": "🇮🇳 Індійська рупія",
+    "KRW": "🇰🇷 Південнокорейська вона",
+    "SGD": "🇸🇬 Сінгапурський долар",
+    "NZD": "🇳🇿 Новозеландський долар",
+    "MXN": "🇲🇽 Мексиканське песо"
+}
+
+
+def update_rates():
+    global rates
+
+    status_label.config(text="Оновлення курсів...")
+
+    try:
+        url = "https://open.er-api.com/v6/latest/UAH"
+
+        with urllib.request.urlopen(url, timeout=10) as response:
+            data = json.loads(response.read().decode())
+
+        if data["result"] == "success":
+            rates = data["rates"]
+
+            update_time = data.get(
+                "time_last_update_utc", "Час невідомий"
+            )
+
+            date_label.config(text=f"Останнє оновлення: {update_time}")
+
+            show_rates()
+
+            status_label.config(
+                text="Курси успішно оновлено!"
+            )
+        else:
+            status_label.config(text="Помилка отримання курсів!")
+
+    except Exception:
+        status_label.config(
+            text="Немає підключення до інтернету!"
+        )
+
+
+def show_rates():
+    if not rates:
+        return
+
+    text = ""
+
+    for code, name in currencies.items():
+        if code == "UAH":
+            continue
+
+        if code in rates:
+            value = 1 / rates[code]
+            text += f"{code}: {value:.4f} грн    "
+
+    rates_label.config(text=text)
+
+
+def convert():
+    if not rates:
+        result_label.config(text="Спочатку оновіть курси!")
+        return
+
+    try:
+        amount = float(amount_entry.get().replace(",", "."))
+        commission = float(commission_entry.get().replace(",", "."))
+
+        if amount <= 0:
+            result_label.config(text="Сума має бути більшою за 0!")
+            return
+
+        if commission < 0 or commission > 100:
+            result_label.config(text="Комісія має бути від 0 до 100%!")
+            return
+
+        from_currency = from_box.get()
+        to_currency = to_box.get()
+
+        from_rate = rates[from_currency]
+        to_rate = rates[to_currency]
+
+        converted = amount / from_rate * to_rate
+
+        fee = converted * commission / 100
+        final_result = converted - fee
+
+        result_label.config(
+            text=(
+                f"{amount:.2f} {from_currency} = "
+                f"{final_result:.2f} {to_currency}"
+            )
+        )
+
+        fee_label.config(
+            text=f"Комісія: {fee:.2f} {to_currency}"
+        )
+
+        history.append(
+            (
+                datetime.now().strftime("%H:%M:%S"),
+                f"{amount:.2f} {from_currency}",
+                f"{final_result:.2f} {to_currency}"
+            )
+        )
+
+        history_table.insert(
+            "",
+            "end",
+            values=history[-1]
+        )
+
+    except ValueError:
+        result_label.config(text="Введіть правильні числа!")
+
+    except KeyError:
+        result_label.config(text="Немає курсу для цієї валюти!")
+
+
+def swap():
+    first = from_box.get()
+    second = to_box.get()
+
+    from_box.set(second)
+    to_box.set(first)
+
+
+def clear_fields():
+    amount_entry.delete(0, tk.END)
+    amount_entry.insert(0, "100")
+
+    commission_entry.delete(0, tk.END)
+    commission_entry.insert(0, "0")
+
+    result_label.config(text="Результат з'явиться тут")
+    fee_label.config(text="")
+
+
+def copy_result():
+    result = result_label.cget("text")
+
+    if "=" in result:
+        root.clipboard_clear()
+        root.clipboard_append(result)
+        status_label.config(text="Результат скопійовано!")
+
+
+def clear_history():
+    for item in history_table.get_children():
+        history_table.delete(item)
+
+    history.clear()
+
+
+# ГОЛОВНЕ ВІКНО
+
+root = tk.Tk()
+root.title("Currency Converter PRO")
+root.geometry("850x850")
+root.minsize(750, 750)
+root.configure(bg="#151B2B")
+
+# СТИЛІ
+
+style = ttk.Style()
+style.theme_use("clam")
+
+style.configure(
+    "TCombobox",
+    fieldbackground="#303C55",
+    background="#5865F2",
+    foreground="white",
+    padding=8
+)
+
+style.configure(
+    "Treeview",
+    background="#222B40",
+    foreground="white",
+    fieldbackground="#222B40",
+    rowheight=27
+)
+
+style.configure(
+    "Treeview.Heading",
+    background="#303C55",
+    foreground="white",
+    font=("Arial", 10, "bold")
+)
+
+# ЗАГОЛОВОК
+
+title = tk.Label(
+    root,
+    text="CURRENCY CONVERTER PRO",
+    font=("Arial", 25, "bold"),
+    fg="white",
+    bg="#151B2B"
+)
+title.pack(pady=(20, 5))
+
+subtitle = tk.Label(
+    root,
+    text="Розумний конвертер валют",
+    font=("Arial", 11),
+    fg="#AAB4CC",
+    bg="#151B2B"
+)
+subtitle.pack()
+
+# КУРСИ
+
+rates_frame = tk.Frame(root, bg="#222B40", padx=15, pady=12)
+rates_frame.pack(fill="x", padx=25, pady=15)
+
+tk.Label(
+    rates_frame,
+    text="АКТУАЛЬНІ КУРСИ ВАЛЮТ",
+    font=("Arial", 12, "bold"),
+    fg="white",
+    bg="#222B40"
+).pack()
+
+rates_label = tk.Label(
+    rates_frame,
+    text="Завантаження...",
+    font=("Arial", 9),
+    fg="#56D6A0",
+    bg="#222B40",
+    wraplength=760
+)
+rates_label.pack(pady=8)
+
+date_label = tk.Label(
+    rates_frame,
+    text="",
+    font=("Arial", 9),
+    fg="#AAB4CC",
+    bg="#222B40"
+)
+date_label.pack()
+
+# КАРТКА КОНВЕРТЕРА
+
+card = tk.Frame(
+    root,
+    bg="#222B40",
+    padx=25,
+    pady=18
+)
+card.pack(fill="x", padx=25, pady=5)
+
+tk.Label(
+    card,
+    text="Сума",
+    font=("Arial", 11, "bold"),
+    fg="white",
+    bg="#222B40"
+).pack(anchor="w")
+
+amount_entry = tk.Entry(
+    card,
+    font=("Arial", 16),
+    bg="#303C55",
+    fg="white",
+    insertbackground="white",
+    relief="flat"
+)
+amount_entry.pack(fill="x", pady=8, ipady=7)
+amount_entry.insert(0, "100")
+
+# ВАЛЮТА
+
+tk.Label(
+    card,
+    text="З якої валюти",
+    font=("Arial", 10),
+    fg="white",
+    bg="#222B40"
+).pack(anchor="w")
+
+from_box = ttk.Combobox(
+    card,
+    values=list(currencies.keys()),
+    state="readonly",
+    font=("Arial", 12)
+)
+from_box.pack(fill="x", pady=6)
+from_box.set("UAH")
+
+# ОБМІН МІСЦЯМИ
+
+swap_button = tk.Button(
+    card,
+    text="⇅ Поміняти валюти місцями",
+    command=swap,
+    bg="#303C55",
+    fg="white",
+    relief="flat",
+    font=("Arial", 10),
+    cursor="hand2"
+)
+swap_button.pack(pady=8)
+
+tk.Label(
+    card,
+    text="У яку валюту",
+    font=("Arial", 10),
+    fg="white",
+    bg="#222B40"
+).pack(anchor="w")
+
+to_box = ttk.Combobox(
+    card,
+    values=list(currencies.keys()),
+    state="readonly",
+    font=("Arial", 12)
+)
+to_box.pack(fill="x", pady=6)
+to_box.set("USD")
+
+# КОМІСІЯ
+
+tk.Label(
+    card,
+    text="Комісія (%)",
+    font=("Arial", 10),
+    fg="white",
+    bg="#222B40"
+).pack(anchor="w", pady=(10, 0))
+
+commission_entry = tk.Entry(
+    card,
+    font=("Arial", 12),
+    bg="#303C55",
+    fg="white",
+    insertbackground="white",
+    relief="flat"
+)
+commission_entry.pack(fill="x", pady=6, ipady=6)
+commission_entry.insert(0, "0")
+
+# КНОПКИ
+
+buttons_frame = tk.Frame(card, bg="#222B40")
+buttons_frame.pack(fill="x", pady=15)
+
+convert_button = tk.Button(
+    buttons_frame,
+    text="КОНВЕРТУВАТИ",
+    command=convert,
+    bg="#5865F2",
+    fg="white",
+    font=("Arial", 11, "bold"),
+    relief="flat",
+    cursor="hand2"
+)
+convert_button.pack(side="left", expand=True, fill="x", padx=3, ipady=10)
+
+clear_button = tk.Button(
+    buttons_frame,
+    text="ОЧИСТИТИ",
+    command=clear_fields,
+    bg="#303C55",
+    fg="white",
+    font=("Arial", 10),
+    relief="flat",
+    cursor="hand2"
+)
+clear_button.pack(side="left", expand=True, fill="x", padx=3, ipady=10)
+
+# РЕЗУЛЬТАТ
+
+result_label = tk.Label(
+    root,
+    text="Результат з'явиться тут",
+    font=("Arial", 17, "bold"),
+    fg="#56D6A0",
+    bg="#151B2B",
+    wraplength=780
+)
+result_label.pack(pady=12)
+
+fee_label = tk.Label(
+    root,
+    text="",
+    font=("Arial", 10),
+    fg="#AAB4CC",
+    bg="#151B2B"
+)
+fee_label.pack()
+
+copy_button = tk.Button(
+    root,
+    text="📋 Копіювати результат",
+    command=copy_result,
+    bg="#303C55",
+    fg="white",
+    relief="flat",
+    cursor="hand2"
+)
+copy_button.pack(pady=5, ipadx=12, ipady=5)
+
+# ІСТОРІЯ
+
+history_frame = tk.Frame(root, bg="#151B2B")
+history_frame.pack(fill="both", expand=True, padx=25, pady=10)
+
+tk.Label(
+    history_frame,
+    text="ІСТОРІЯ КОНВЕРТАЦІЙ",
+    font=("Arial", 12, "bold"),
+    fg="white",
+    bg="#151B2B"
+).pack(pady=5)
+
+history_table = ttk.Treeview(
+    history_frame,
+    columns=("time", "from", "to"),
+    show="headings",
+    height=5
+)
+
+history_table.heading("time", text="Час")
+history_table.heading("from", text="Було")
+history_table.heading("to", text="Стало")
+
+history_table.column("time", width=100)
+history_table.column("from", width=250)
+history_table.column("to", width=250)
+
+history_table.pack(fill="x")
+
+history_clear_button = tk.Button(
+    history_frame,
+    text="Очистити історію",
+    command=clear_history,
+    bg="#303C55",
+    fg="white",
+    relief="flat",
+    cursor="hand2"
+)
+history_clear_button.pack(pady=7)
+
+# СТАТУС
+
+status_label = tk.Label(
+    root,
+    text="Підключення до сервера...",
+    font=("Arial", 9),
+    fg="#AAB4CC",
+    bg="#151B2B"
+)
+status_label.pack(pady=8)
+
+# ОНОВЛЕННЯ КУРСІВ
+
+update_button = tk.Button(
+    root,
+    text="↻ ОНОВИТИ КУРСИ",
+    command=update_rates,
+    bg="#303C55",
+    fg="white",
+    relief="flat",
+    cursor="hand2"
+)
+update_button.pack(pady=(0, 12), ipadx=15, ipady=7)
+
+update_rates()
+
+root.mainloop()
